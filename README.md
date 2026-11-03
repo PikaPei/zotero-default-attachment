@@ -23,3 +23,7 @@ In **Settings → Default Attachment** you can change the tag name, or turn tags
 - **Defaults set with v1.0.0** keep working, but they are stored only on this computer. Set them again to store them as a tag and sync them.
 - **Renaming the tag or turning tags off** stops existing tag-based defaults from applying. The old tags stay in the library; switch back to bring them back.
 - Because the tag is automatic, **Delete Automatic Tags in This Library…** in the tag selector also removes every default.
+
+## Alternatives
+
+- [mjthoraval/Weavero](https://github.com/mjthoraval/Weavero) (see also [The default-attachment problem](https://mjthoraval.github.io/Weavero/default-attachment), a write-up by the same author)
