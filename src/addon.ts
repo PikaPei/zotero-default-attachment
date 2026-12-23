@@ -1,6 +1,5 @@
 import { config } from "../package.json";
 import hooks from "./hooks";
-import { createZToolkit } from "./utils/ztoolkit";
 
 class Addon {
   public data: {
@@ -8,7 +7,6 @@ class Addon {
     config: typeof config;
     env: "development" | "production";
     initialized?: boolean;
-    ztoolkit: ZToolkit;
   };
   public hooks: typeof hooks;
   public api: object;
@@ -19,7 +17,6 @@ class Addon {
       config,
       env: __env__,
       initialized: false,
-      ztoolkit: createZToolkit(),
     };
     this.hooks = hooks;
     this.api = {};

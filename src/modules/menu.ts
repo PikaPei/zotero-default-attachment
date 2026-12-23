@@ -1,9 +1,7 @@
 /**
- * Registers the right-click context menu item on attachments:
- * "Set Default" / "Unset Default"
- *
- * Uses direct DOM manipulation for reliability across toolkit versions.
- * Handlers are bound per-window to avoid multi-window issues.
+ * Registers the item context menu entries "Set Default" / "Unset Default"
+ * through Zotero.MenuManager (Zotero 8+), which adds them to every main window
+ * and removes them when the plugin shuts down.
  */
 
 import {
@@ -13,151 +11,85 @@ import {
 } from "./default-attachment";
 import { config } from "../../package.json";
 
-const MENU_ID = `${config.addonRef}-set-default-menuitem`;
-const SEP_ID = `${config.addonRef}-separator`;
+const FTL_FILE = `${config.addonRef}-main.ftl`;
 
-const popupListeners = new WeakMap<Window, () => void>();
-
-export function registerContextMenu(win: Window) {
-  const doc = win.document;
-
-  if (doc.getElementById(MENU_ID)) {
-    return;
-  }
-
-  const itemMenu = doc.getElementById("zotero-itemmenu");
-  if (!itemMenu) {
-    ztoolkit.log("Could not find zotero-itemmenu");
-    return;
-  }
-
-  const separator = doc.createXULElement("menuseparator");
-  separator.id = SEP_ID;
-  itemMenu.appendChild(separator);
-
-  const menuitem = doc.createXULElement("menuitem");
-  menuitem.id = MENU_ID;
-  menuitem.setAttribute("label", "Set Default");
-  menuitem.addEventListener("command", () => onMenuCommand(win));
-  itemMenu.appendChild(menuitem);
-
-  const listener = () => onPopupShowing(win);
-  itemMenu.addEventListener("popupshowing", listener);
-  popupListeners.set(win, listener);
-
-  ztoolkit.log("Registered context menu");
+export function registerContextMenu() {
+  Zotero.MenuManager.registerMenu({
+    menuID: `${config.addonRef}-item-menu`,
+    pluginID: config.addonID,
+    target: "main/library/item",
+    menus: [
+      {
+        menuType: "menuitem",
+        l10nID: `${config.addonRef}-menu-set-default`,
+        onShowing: (_event, { items, setVisible }) => {
+          const attachment = getEligibleAttachment(items);
+          setVisible(!!attachment && !isDefaultAttachment(attachment));
+        },
+        onCommand: (_event, { items }) =>
+          updateDefault(items, setDefaultAttachment, "Default updated"),
+      },
+      {
+        menuType: "menuitem",
+        l10nID: `${config.addonRef}-menu-unset-default`,
+        onShowing: (_event, { items, setVisible }) => {
+          const attachment = getEligibleAttachment(items);
+          setVisible(!!attachment && isDefaultAttachment(attachment));
+        },
+        onCommand: (_event, { items }) =>
+          updateDefault(
+            items,
+            (attachment) =>
+              clearDefaultAttachment(attachment.parentItemID as number),
+            "Default cleared",
+          ),
+      },
+    ],
+  });
 }
 
-export function unregisterContextMenu(win: Window) {
-  const doc = win.document;
-  const separator = doc.getElementById(SEP_ID);
-  if (separator) {
-    separator.remove();
-  }
-  const menuitem = doc.getElementById(MENU_ID);
-  if (menuitem) {
-    menuitem.remove();
-  }
-
-  const itemMenu = doc.getElementById("zotero-itemmenu");
-  const listener = popupListeners.get(win);
-  if (itemMenu && listener) {
-    itemMenu.removeEventListener("popupshowing", listener);
-    popupListeners.delete(win);
-  }
+/**
+ * Menu labels are localized per window, so each one needs the FTL file.
+ * The link is deliberately left in place on shutdown: removing it makes
+ * Zotero 8 fail to build its own item context menu.
+ */
+export function addMenuStrings(win: _ZoteroTypes.MainWindow) {
+  win.MozXULElement.insertFTLIfNeeded(FTL_FILE);
 }
 
-function getZoteroPaneForWindow(
-  win: Window,
-): ReturnType<typeof Zotero.getActiveZoteroPane> | null {
-  try {
-    return (win as any).ZoteroPane || Zotero.getActiveZoteroPane();
-  } catch {
+/** The single selected file attachment, if its parent has several files. */
+function getEligibleAttachment(items: Zotero.Item[] = []): Zotero.Item | null {
+  const item = items[0];
+  if (items.length !== 1 || !item.isFileAttachment() || !item.parentItemID) {
     return null;
   }
+  const siblings = Zotero.Items.get(item.parentItemID).getAttachments();
+  const files = siblings.filter((id) => Zotero.Items.get(id).isFileAttachment());
+  return files.length > 1 ? item : null;
 }
 
-function setMenuVisible(doc: Document, visible: boolean) {
-  const menuitem = doc.getElementById(MENU_ID);
-  const sep = doc.getElementById(SEP_ID);
-  if (menuitem) (menuitem as any).hidden = !visible;
-  if (sep) (sep as any).hidden = !visible;
-}
-
-function onPopupShowing(win: Window) {
-  const doc = win.document;
-  const menuitem = doc.getElementById(MENU_ID);
-  if (!menuitem) return;
-
-  const selectedItem = getSelectedAttachment(win);
-  if (!selectedItem || !selectedItem.parentItemID) {
-    setMenuVisible(doc, false);
-    return;
-  }
-
-  const parent = Zotero.Items.get(selectedItem.parentItemID);
-  if (!parent) {
-    setMenuVisible(doc, false);
-    return;
-  }
-
-  const fileCount = parent.getAttachments().filter((id: number) => {
-    const att = Zotero.Items.get(id);
-    return att && att.isFileAttachment();
-  }).length;
-
-  if (fileCount < 2) {
-    setMenuVisible(doc, false);
-    return;
-  }
-
-  setMenuVisible(doc, true);
-
-  if (isDefaultAttachment(selectedItem)) {
-    menuitem.setAttribute("label", "Unset Default");
-  } else {
-    menuitem.setAttribute("label", "Set Default");
-  }
-}
-
-async function onMenuCommand(win: Window) {
-  const selectedItem = getSelectedAttachment(win);
-  if (!selectedItem || !selectedItem.parentItemID) return;
+async function updateDefault(
+  items: Zotero.Item[] | undefined,
+  update: (attachment: Zotero.Item) => Promise<void>,
+  successMessage: string,
+) {
+  const attachment = getEligibleAttachment(items);
+  if (!attachment) return;
 
   try {
-    if (isDefaultAttachment(selectedItem)) {
-      await clearDefaultAttachment(selectedItem.parentItemID);
-      showMessage("Default cleared");
-    } else {
-      await setDefaultAttachment(selectedItem);
-      showMessage("Default updated");
-    }
+    await update(attachment);
+    showMessage(successMessage);
   } catch (e) {
-    // e.g. saving a tag in a read-only group library
-    ztoolkit.log("Failed to update default attachment", e);
-    showMessage("Could not update default: " + e, "fail");
+    // e.g. removing a synced tag in a read-only group library
+    Zotero.logError(e as Error);
+    showMessage("Could not update default: " + e);
   }
 }
 
-function getSelectedAttachment(win: Window): Zotero.Item | null {
-  const pane = getZoteroPaneForWindow(win);
-  if (!pane) return null;
-
-  const items = pane.getSelectedItems();
-  if (items.length !== 1) return null;
-
-  const item = items[0];
-  if (!item.isAttachment() || !item.parentItemID) return null;
-  if (!item.isFileAttachment()) return null;
-
-  return item;
-}
-
-function showMessage(msg: string, type = "default") {
-  new ztoolkit.ProgressWindow(addon.data.config.addonName, {
-    closeOnClick: true,
-    closeTime: 3000,
-  })
-    .createLine({ text: msg, type })
-    .show();
+function showMessage(msg: string) {
+  const win = new Zotero.ProgressWindow({ closeOnClick: true });
+  win.changeHeadline(config.addonName);
+  win.addDescription(msg);
+  win.show();
+  win.startCloseTimer(3000);
 }

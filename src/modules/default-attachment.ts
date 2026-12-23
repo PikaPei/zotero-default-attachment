@@ -30,7 +30,7 @@ function getMappings(): Record<string, number> {
       }
     }
   } catch (e) {
-    ztoolkit.log("Failed to parse default attachment mappings", e);
+    Zotero.logError(e as Error);
   }
   return {};
 }

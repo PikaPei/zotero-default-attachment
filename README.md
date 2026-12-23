@@ -2,7 +2,7 @@
 
 A Zotero plugin that lets you choose which file opens when you double-click an item with multiple attachments.
 
-Compatible with Zotero 7–10.
+Compatible with Zotero 8 and later (tested on 8, 10 and 11). For Zotero 7, use [v1.1.0](https://github.com/PikaPei/zotero-default-attachment/releases/tag/v1.1.0).
 
 ## How It Works
 
