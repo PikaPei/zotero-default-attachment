@@ -20,19 +20,16 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
   const ctx = { rootURI };
   ctx._globalThis = ctx;
 
-  Services.scriptloader.loadSubScript(
-    `${rootURI}/content/scripts/__addonRef__.js`,
-    ctx,
+  Services.scriptloader.loadSubScriptWithOptions(
+    `${rootURI}content/scripts/__addonRef__.js`,
+    // Zotero 11+: required for loading plugin scripts from jar:file: URIs
+    { target: ctx, allowUnsafeURL: true },
   );
   await Zotero.__addonInstance__.hooks.onStartup();
 }
 
 async function onMainWindowLoad({ window }, reason) {
   await Zotero.__addonInstance__?.hooks.onMainWindowLoad(window);
-}
-
-async function onMainWindowUnload({ window }, reason) {
-  await Zotero.__addonInstance__?.hooks.onMainWindowUnload(window);
 }
 
 async function shutdown({ id, version, resourceURI, rootURI }, reason) {

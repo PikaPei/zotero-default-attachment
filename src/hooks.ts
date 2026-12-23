@@ -1,9 +1,8 @@
-import { createZToolkit } from "./utils/ztoolkit";
 import {
   patchGetBestAttachment,
   unpatchGetBestAttachment,
 } from "./modules/default-attachment";
-import { registerContextMenu, unregisterContextMenu } from "./modules/menu";
+import { addMenuStrings, registerContextMenu } from "./modules/menu";
 
 async function onStartup() {
   await Promise.all([
@@ -21,30 +20,18 @@ async function onStartup() {
     image: rootURI + "content/icons/set_default_48.png",
   });
 
-  await Promise.all(
-    Zotero.getMainWindows().map((win) => onMainWindowLoad(win)),
-  );
+  registerContextMenu();
+  Zotero.getMainWindows().forEach(onMainWindowLoad);
 
   addon.data.initialized = true;
 }
 
-async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
-  addon.data.ztoolkit = createZToolkit();
-  registerContextMenu(win);
-}
-
-async function onMainWindowUnload(win: Window): Promise<void> {
-  unregisterContextMenu(win);
-  ztoolkit.unregisterAll();
+function onMainWindowLoad(win: _ZoteroTypes.MainWindow): void {
+  addMenuStrings(win);
 }
 
 function onShutdown(): void {
-  for (const win of Zotero.getMainWindows()) {
-    unregisterContextMenu(win);
-  }
-
   unpatchGetBestAttachment();
-  ztoolkit.unregisterAll();
   addon.data.alive = false;
   // @ts-expect-error - Plugin instance is not typed
   delete Zotero[addon.data.config.addonInstance];
@@ -54,5 +41,4 @@ export default {
   onStartup,
   onShutdown,
   onMainWindowLoad,
-  onMainWindowUnload,
 };

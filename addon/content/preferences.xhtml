@@ -1,6 +1,6 @@
 <vbox
   id="zotero-prefpane-defaultattachment"
-  onload="var c = document.getElementById('zotero-prefpane-defaultattachment-useTag'); var i = document.getElementById('zotero-prefpane-defaultattachment-tagName'); if (c &amp;&amp; i) i.disabled = !c.checked;"
+  onload="document.getElementById('zotero-prefpane-defaultattachment-tagName').disabled = !Zotero.Prefs.get('defaultattachment.useTag');"
 >
   <groupbox>
     <label><html:h2>Default Attachment</html:h2></label>
